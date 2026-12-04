@@ -70,7 +70,7 @@ PHPはホストに入っていない。すべて Sail（Docker）経由で実行
   - **発注者メモの更新時** → **その営業所の所長＋申請者＋総務全員**（`notifyPostOrderNoteUpdated`）
     （申請者が所長本人なら重複するので1通にまとまる。総務が書いた内容を営業所側にも知らせるための通知）
     （内容が変わっていないときは送らない。保存を押し直しただけでメールが飛ばないように）
-  - **総務承認待ちのまま24時間以上たった申請** → **総務全員＋管理者へ催促**（`notifyAffairsApprovalOverdue`。管理者にも送るのはこの通知だけ）
+  - **総務承認待ちのまま24時間以上たった申請** → **総務全員へ催促**（`notifyAffairsApprovalOverdue`）
     - `orders:remind-pending-affairs`（`App\Console\Commands\RemindPendingAffairs`）を**1時間ごと**に実行（`routes/console.php`）。
       その回に見つかった申請をまとめて1人1通にする
     - 起点は `orders.pending_affairs_at`（総務承認待ちになった日時）。所長承認・所長本人の申請・再申請と入り口が複数あるので、

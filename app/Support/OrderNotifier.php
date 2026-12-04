@@ -75,8 +75,7 @@ class OrderNotifier
     }
 
     /**
-     * 総務承認待ちのまま24時間以上たった申請を、総務全員と管理者に催促する（orders:remind-pending-affairs）。
-     * 管理者にも送るのは、総務の処理が止まっていることをシステムの管理側でも把握するため。
+     * 総務承認待ちのまま24時間以上たった申請を、総務全員に催促する（orders:remind-pending-affairs）。
      * 何件あっても1人1通にまとめる。
      *
      * @param  Collection<int, Order>  $orders
@@ -84,7 +83,7 @@ class OrderNotifier
     public static function notifyAffairsApprovalOverdue(Collection $orders): void
     {
         self::dispatch(
-            self::withEmail(self::generalAffairs()->concat(self::admins()))->unique('id'),
+            self::withEmail(self::generalAffairs()),
             new AffairsApprovalOverdueNotification($orders),
             ['order_ids' => $orders->modelKeys()],
         );
@@ -94,12 +93,6 @@ class OrderNotifier
     private static function generalAffairs(): Collection
     {
         return User::where('role', User::ROLE_GENERAL_AFFAIRS)->where('is_active', true)->get();
-    }
-
-    /** 管理者（有効なもの）全員 */
-    private static function admins(): Collection
-    {
-        return User::where('role', User::ROLE_ADMIN)->where('is_active', true)->get();
     }
 
     /** 通知先メールアドレスを持つユーザーだけに絞る */

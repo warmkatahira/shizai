@@ -65,12 +65,10 @@ class AffairsReminderTest extends TestCase
         $this->assertTrue($order->fresh()->pending_affairs_at->equalTo(now()));
     }
 
-    public function test_24時間たった申請だけ総務と管理者へ1回だけ送る(): void
+    public function test_24時間たった申請だけ総務へ1回だけ送る(): void
     {
         $affairs = $this->user('affairs', User::ROLE_GENERAL_AFFAIRS, 'affairs@example.com');
         $noMail = $this->user('affairs2', User::ROLE_GENERAL_AFFAIRS);
-        $admin = $this->user('admin', User::ROLE_ADMIN, 'admin@example.com');
-        $manager = $this->user('manager', User::ROLE_SALES, 'manager@example.com', $this->office->id);
 
         $old = $this->order();
         $this->travel(1)->hours();
@@ -82,8 +80,6 @@ class AffairsReminderTest extends TestCase
         Notification::assertSentTo($affairs, AffairsApprovalOverdueNotification::class,
             fn ($n) => $n->orders->modelKeys() === [$old->id]);
         Notification::assertNotSentTo($noMail, AffairsApprovalOverdueNotification::class);
-        Notification::assertSentTo($admin, AffairsApprovalOverdueNotification::class);
-        Notification::assertNotSentTo($manager, AffairsApprovalOverdueNotification::class);
         $this->assertNotNull($old->fresh()->affairs_reminded_at);
         $this->assertNull($fresh->fresh()->affairs_reminded_at);
 
