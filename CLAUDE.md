@@ -70,6 +70,13 @@ PHPはホストに入っていない。すべて Sail（Docker）経由で実行
   - **発注者メモの更新時** → **その営業所の所長＋申請者＋総務全員**（`notifyPostOrderNoteUpdated`）
     （申請者が所長本人なら重複するので1通にまとまる。総務が書いた内容を営業所側にも知らせるための通知）
     （内容が変わっていないときは送らない。保存を押し直しただけでメールが飛ばないように）
+  - **総務承認待ちのまま24時間以上たった申請** → **総務全員へ催促**（`notifyAffairsApprovalOverdue`）
+    - `orders:remind-pending-affairs`（`App\Console\Commands\RemindPendingAffairs`）を**1時間ごと**に実行（`routes/console.php`）。
+      その回に見つかった申請をまとめて1人1通にする
+    - 起点は `orders.pending_affairs_at`（総務承認待ちになった日時）。所長承認・所長本人の申請・再申請と入り口が複数あるので、
+      コントローラーではなく **`Order::booted()` の saving で status が pending_affairs に変わったときに自動で入れる**
+    - **1申請につき1回だけ**（送ったら `affairs_reminded_at`）。総務承認待ちに入り直すと印が消え、また24時間後に1回送る。
+      時間は `Order::AFFAIRS_REMIND_AFTER_HOURS`
   - メールが無いユーザーは宛先から除外する（`OrderNotifier::withEmail`）。
 
 ## データモデル
@@ -116,6 +123,7 @@ PHPはホストに入っていない。すべて Sail（Docker）経由で実行
     `manager_delivery_change`＝所長が承認時に希望納期を変えたときの「変更前 → 変更後」（例：`2026/10/20 → 最短`）。
     どちらも承認履歴なので**再申請でクリア**する
   - 差し戻しは `return_reason` / `returned_by` / `returned_at`。再申請しても消さない（経緯の記録）
+  - `pending_affairs_at`＝総務承認待ちになった日時 / `affairs_reminded_at`＝総務への催促メールを送った日時（上の通知を参照）
 
 ### 見た目（色・フォント）
 - ヘッダーは `resources/views/layouts/partials/header.blade.php`。**上部固定＋半透明＋ぼかし**（`sticky top-0` / `bg-white/85` / `backdrop-blur`）
@@ -154,7 +162,7 @@ PHPはホストに入っていない。すべて Sail（Docker）経由で実行
 保存先は `/var/backups/shizai/`（`config/filesystems.php` の `backups` ディスク。`BACKUP_ROOT` で変更可）。
 - 掃除は **新しい順に7個だけ残して残りは削除**（`App\Support\KeepLatestBackupsStrategy`。個数は `BACKUP_KEEP_COUNT`）。
   spatie 既定の「期間ごとに間引く」方式は何個残るか分かりにくいので、個数指定に差し替えている
-- **本番サーバーで `* * * * * php artisan schedule:run` の cron 登録が必要**
+- **本番サーバーで `* * * * * php artisan schedule:run` の cron 登録が必要**（総務承認待ちの催促メールも同じスケジュールで動く）
 
 ## 主な画面
 - `/orders` 発注一覧（検索：ステータス/営業所/業者/品名/期間、CSVダウンロード付き）
@@ -384,7 +392,7 @@ PHPはホストに入っていない。すべて Sail（Docker）経由で実行
 - **マイグレーションはテーブルごとに1ファイル**。列を足すときは `add_..._to_..._table` を新設せず、
   そのテーブルの `create_..._table` に直接書く（シーダーと同じ「1テーブル1ファイル」）。
   - 例外はデータ変換だけのもの（`..._shift_timestamps_to_jst`）。テーブル定義ではないので単独で残す
-  - もう1つの例外は**既存DB（本番）へ列を届けるための補助**（`..._add_delivery_asap_and_manager_comment_to_orders`）。
+  - もう1つの例外は**既存DB（本番）へ列を届けるための補助**（`..._add_delivery_asap_and_manager_comment_to_orders` / `..._add_affairs_reminder_columns_to_orders`）。
     列の定義は `create_orders_table` に書いたうえで、`Schema::hasColumn` で**列が無いときだけ**足す。
     新しいDBでは何もしない。`down` は空（消すと `create_..._table` が作った列まで消えるため）
   - `materials.unit_id` / `orders.shipping_destination_id` の外部キーは、参照先のテーブルを作るマイグレーション側で張る
@@ -407,6 +415,6 @@ PHPはホストに入っていない。すべて Sail（Docker）経由で実行
 
 ## 進捗
 認証・マスタ管理・発注申請・承認フロー（承認／特例承認／差し戻し・再申請／却下／削除）・発注集計・発注書PDFまで完成、実機確認済み。
-自動テストは `tests/Feature`（`MustChangePasswordTest` / `MasterVisibilityTest`）に権限まわりだけある。
+自動テストは `tests/Feature`（`MustChangePasswordTest` / `MasterVisibilityTest` / `AffairsReminderTest`）にある。
 `./vendor/bin/sail artisan test` で実行（`ExampleTest` は Laravel 標準のままで、`/` がログインへ飛ぶので失敗する）。
 今後の候補：自動テスト整備、発注書のメール添付（Outlook向けに `.eml` ダウンロード方式が有力）。

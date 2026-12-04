@@ -14,6 +14,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
     'office_id', 'supplier_id', 'shipping_destination_id', 'requested_by', 'requester_name', 'status',
     'note', 'supplier_note', 'desired_delivery_date', 'is_delivery_asap',
     'manager_approved_by', 'manager_approved_at', 'manager_comment', 'manager_delivery_change',
+    'pending_affairs_at', 'affairs_reminded_at',
     'reviewed_by', 'reviewed_at', 'ordered_by', 'ordered_at',
     'is_special_approval', 'special_reason',
     'reject_reason', 'rejected_by',
@@ -43,10 +44,43 @@ class Order extends Model
     /** 納入希望日が「近い」とみなす日数（deliveryUrgency） */
     private const DELIVERY_SOON_DAYS = 3;
 
+    /** 総務承認待ちのまま、この時間がたったら総務へ催促メールを送る（orders:remind-pending-affairs） */
+    public const AFFAIRS_REMIND_AFTER_HOURS = 24;
+
+    /**
+     * 総務承認待ちに入った日時を記録する。
+     *
+     * 入り口は「所長承認」「所長本人の申請」「所長本人の再申請」と複数あるので、
+     * それぞれのコントローラーではなく保存時にここで一括して入れる（入れ忘れが起きないように）。
+     * 入り直したときは催促も最初からやり直すので、送信済みの印を消す。
+     * 呼び出し側が日時を明示したとき（シーダー）はそれを尊重する。
+     */
+    protected static function booted(): void
+    {
+        static::saving(function (Order $order) {
+            if ($order->isDirty('status') && $order->isPendingAffairs()) {
+                if (! $order->isDirty('pending_affairs_at')) {
+                    $order->pending_affairs_at = now();
+                }
+                $order->affairs_reminded_at = null;
+            }
+        });
+    }
+
+    /** 総務承認待ちのまま AFFAIRS_REMIND_AFTER_HOURS 時間たち、まだ催促メールを送っていない申請 */
+    public function scopeNeedsAffairsReminder($query)
+    {
+        return $query->where('status', self::STATUS_PENDING_AFFAIRS)
+            ->whereNull('affairs_reminded_at')
+            ->where('pending_affairs_at', '<=', now()->subHours(self::AFFAIRS_REMIND_AFTER_HOURS));
+    }
+
     protected function casts(): array
     {
         return [
             'manager_approved_at' => 'datetime',
+            'pending_affairs_at' => 'datetime',
+            'affairs_reminded_at' => 'datetime',
             'reviewed_at' => 'datetime',
             'ordered_at' => 'datetime',
             'returned_at' => 'datetime',

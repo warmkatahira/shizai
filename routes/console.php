@@ -25,3 +25,11 @@ Schedule::command('backup:clean')
 Schedule::command('backup:run --only-db')
     ->dailyAt('03:00')
     ->timezone('Asia/Tokyo');
+
+/*
+| 総務承認待ちのまま24時間以上たった申請を、総務全員にメールで催促する。
+| 1時間ごとに確認し、1つの申請につき1回だけ送る（App\Console\Commands\RemindPendingAffairs）。
+*/
+Schedule::command('orders:remind-pending-affairs')
+    ->hourly()
+    ->withoutOverlapping();

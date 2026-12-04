@@ -90,6 +90,9 @@ class OrderSeeder extends Seeder
                 'manager_approved_by' => $status === Order::STATUS_PENDING_MANAGER ? null : $manager->id,
                 'manager_approved_at' => $status === Order::STATUS_PENDING_MANAGER ? null : ($reviewedAt ?? now())->copy()->subDay(),
 
+                // 総務承認待ちは所長承認の時点から待っている（24時間を過ぎているので催促メールの対象になる）
+                'pending_affairs_at' => $status === Order::STATUS_PENDING_AFFAIRS ? now()->subDay() : null,
+
                 // 発注待ち・発注済は総務の承認が済んでいる
                 'reviewed_by' => in_array($status, [Order::STATUS_PENDING_ORDER, Order::STATUS_ORDERED], true) ? $reviewer->id : null,
                 'reviewed_at' => $status === Order::STATUS_ORDERED ? $reviewedAt : ($status === Order::STATUS_PENDING_ORDER ? now()->subDay() : null),

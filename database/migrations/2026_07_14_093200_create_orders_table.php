@@ -47,6 +47,13 @@ return new class extends Migration
             // 希望納期を「最短」にしたとき true（このとき desired_delivery_date は null）
             $table->boolean('is_delivery_asap')->default(false)->comment('希望納期＝最短');
 
+            // 総務承認待ちになった日時。所長承認・所長本人の申請・再申請のどれで入ったかに関係なく、
+            // ここから24時間たっても総務が動いていなければ総務へ催促メールを送る（orders:remind-pending-affairs）。
+            // 値は Order の保存時に自動で入る（status が pending_affairs に変わったとき）
+            $table->timestamp('pending_affairs_at')->nullable()->comment('総務承認待ちになった日時');
+            // 上の催促メールを送った日時。1回送ったら同じ申請には送らない（再び総務承認待ちになると消える）
+            $table->timestamp('affairs_reminded_at')->nullable()->comment('総務承認待ちの催促メールを送った日時');
+
             // 総務の確認・発注
             $table->foreignId('reviewed_by')->nullable()->constrained('users')->nullOnDelete()->comment('総務の確認者');
             $table->timestamp('reviewed_at')->nullable()->comment('総務が承認した日時');

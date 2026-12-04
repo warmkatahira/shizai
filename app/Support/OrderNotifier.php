@@ -4,6 +4,7 @@ namespace App\Support;
 
 use App\Models\Order;
 use App\Models\User;
+use App\Notifications\AffairsApprovalOverdueNotification;
 use App\Notifications\OrderPendingApprovalNotification;
 use App\Notifications\OrderResultNotification;
 use App\Notifications\PostOrderNoteUpdatedNotification;
@@ -30,13 +31,13 @@ class OrderNotifier
     {
         if ($order->isPendingManager()) {
             $managers = self::withEmail($order->office->managers()->get());
-            self::dispatch($managers, new OrderPendingApprovalNotification($order, 'manager'), $order);
+            self::dispatch($managers, new OrderPendingApprovalNotification($order, 'manager'), ['order_id' => $order->id]);
 
             return;
         }
 
         if ($order->isPendingAffairs()) {
-            self::dispatch(self::withEmail(self::generalAffairs()), new OrderPendingApprovalNotification($order, 'affairs'), $order);
+            self::dispatch(self::withEmail(self::generalAffairs()), new OrderPendingApprovalNotification($order, 'affairs'), ['order_id' => $order->id]);
         }
     }
 
@@ -52,7 +53,7 @@ class OrderNotifier
             $order->office->managers()->get()->push($order->requester)
         )->unique('id');
 
-        self::dispatch($recipients, new OrderResultNotification($order), $order);
+        self::dispatch($recipients, new OrderResultNotification($order), ['order_id' => $order->id]);
     }
 
     /**
@@ -70,7 +71,22 @@ class OrderNotifier
                 ->concat(self::generalAffairs())
         )->unique('id');
 
-        self::dispatch($recipients, new PostOrderNoteUpdatedNotification($order, $updater), $order);
+        self::dispatch($recipients, new PostOrderNoteUpdatedNotification($order, $updater), ['order_id' => $order->id]);
+    }
+
+    /**
+     * 総務承認待ちのまま24時間以上たった申請を、総務全員に催促する（orders:remind-pending-affairs）。
+     * 何件あっても1人1通にまとめる。
+     *
+     * @param  Collection<int, Order>  $orders
+     */
+    public static function notifyAffairsApprovalOverdue(Collection $orders): void
+    {
+        self::dispatch(
+            self::withEmail(self::generalAffairs()),
+            new AffairsApprovalOverdueNotification($orders),
+            ['order_ids' => $orders->modelKeys()],
+        );
     }
 
     /** 総務ユーザー（有効なもの）全員 */
@@ -94,14 +110,14 @@ class OrderNotifier
      * 後ろに並んでいた人全員が巻き添えで受け取れなくなるため
      * （実際に、退職者の古いアドレスが1件混ざっていて全員に届かなくなった）。
      */
-    private static function dispatch(Collection $recipients, BaseNotification $notification, Order $order): void
+    private static function dispatch(Collection $recipients, BaseNotification $notification, array $logContext): void
     {
         foreach ($recipients as $recipient) {
             try {
                 Notification::send([$recipient], $notification);
             } catch (Throwable $e) {
                 Log::error('発注通知メールの送信に失敗しました', [
-                    'order_id' => $order->id,
+                    ...$logContext,
                     'notification' => $notification::class,
                     'recipient' => $recipient->email,
                     'error' => $e->getMessage(),
